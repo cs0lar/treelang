@@ -35,6 +35,19 @@ Python 3.12 or newer is required.
 - Read the [architecture decisions](adr/0001-schema-versioning.md) for the
   rationale behind schema and runtime contracts.
 
+## V1 tool compilation
+
+`await AST.tool(program, provider)` compiles a named, described schema v1
+program into a callable. It supports `program`, `function`, `conditional`, and
+`value` nodes. Use `AST.eval()` to execute programs containing `map`, `filter`,
+`reduce`, or `lambda` directly.
+
+The compiler raises `ASTCompilationError` before querying the provider when
+it encounters an unsupported operation. For example, `'filter' at
+/body/0/true_branch/params/0` identifies a filter in the first argument of
+the true branch of the program's first statement. Paths use zero-based
+indexes and follow the fields in the serialized program.
+
 ## Versioned documentation
 
 Each tagged release publishes an immutable documentation version. The `latest`

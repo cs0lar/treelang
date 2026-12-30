@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- V1 tool compilation now reports the unsupported higher-order operation and
+  its path before looking up tool definitions (#148).
+
 ### Security
 
 - Updated the locked Soup Sieve and Tornado dependencies to 4.0 and 6.6.1,
