@@ -10,9 +10,12 @@ from treelang.exceptions import ASTCompilationError
 from treelang.trees.compilation import compiled_parameter_sources
 from treelang.trees.schemas.v1 import (
     TreeConditional,
+    TreeFilter,
     TreeFunction,
     TreeLambda,
+    TreeMap,
     TreeProgram,
+    TreeReduce,
     TreeValue,
 )
 from treelang.trees.schemas.v2 import (
@@ -631,22 +634,59 @@ class TestToolMethod(unittest.IsolatedAsyncioTestCase):
             await AST.tool(missing_description, provider)
 
     async def test_tool_rejects_higher_order_programs(self):
+        item = TreeValue(name="x", value=None)
+        fn = TreeLambda(params=["x"], body=TreeFunction(name="identity", params=[item]))
+        combine = TreeLambda(
+            params=["acc", "x"],
+            body=TreeFunction(
+                name="add", params=[TreeValue(name="acc", value=None), item]
+            ),
+        )
+        items = TreeValue(name="items", value=[1, 2])
+        for node in (
+            fn,
+            TreeMap(function=fn, iterable=items),
+            TreeFilter(function=fn, iterable=items),
+            TreeReduce(function=combine, iterable=items),
+        ):
+            with self.subTest(node=node.type):
+                ast = TreeProgram(
+                    body=[node], mode="single", name="higher_order", description="Test"
+                )
+                with self.assertRaises(ASTCompilationError) as error:
+                    await AST.tool(ast, AsyncMock(spec=ToolProvider))
+                message = str(error.exception)
+                self.assertIn(f"'{node.type}' at /body/0", message)
+                self.assertIn("program, function, conditional, value", message)
+                self.assertIn("docs/index.md#v1-tool-compilation", message)
+
+    async def test_tool_locates_nested_filter_before_provider_lookup(self):
+        provider = AsyncMock(spec=ToolProvider)
+        predicate = TreeLambda(
+            params=["x"],
+            body=TreeFunction(
+                name="positive", params=[TreeValue(name="x", value=None)]
+            ),
+        )
+        filtered = TreeFilter(
+            function=predicate, iterable=TreeValue(name="items", value=[1, 2])
+        )
         ast = TreeProgram(
+            name="nested",
+            description="Test",
+            mode="single",
             body=[
-                TreeLambda(
-                    params=["x"],
-                    body=TreeFunction(
-                        name="identity", params=[TreeValue(name="x", value=None)]
-                    ),
+                TreeConditional(
+                    condition=TreeFunction(name="enabled", params=[]),
+                    true_branch=TreeFunction(name="collect", params=[filtered]),
                 )
             ],
-            mode="single",
-            name="higher_order",
-            description="Unsupported higher-order program",
         )
-
-        with self.assertRaisesRegex(ValueError, "Higher order functions"):
-            await AST.tool(ast, AsyncMock(spec=ToolProvider))
+        with self.assertRaisesRegex(
+            ASTCompilationError, "'filter' at /body/0/true_branch/params/0"
+        ):
+            await AST.tool(ast, provider)
+        provider.get_tool_definition.assert_not_awaited()
 
     async def test_tool_wraps_invalid_python_signature(self):
         ast = TreeProgram(

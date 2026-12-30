@@ -2,12 +2,28 @@
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-30
+
+### Changed
+
+- The optional `treelang[anthropic]` extra now accepts Anthropic SDK 2.x
+  alongside previously supported versions (`>=0.104,<3`, #232).
+
+### Fixed
+
+- When a schema v1 program uses `map`, `filter`, `reduce`, or `lambda`, `AST.tool()`
+  now raises `ASTCompilationError` with the first unsupported operation and its
+  path before looking up tool definitions (#148, #246).
+
 ### Security
 
 - Updated the locked Soup Sieve and Tornado dependencies to 4.0 and 6.6.1,
   respectively, to address five Dependabot alerts.
 - Updated the locked Mistune dependency to 3.3.4 to address two additional
   vulnerabilities reported by the dependency audit.
+- Updated the locked filelock dependency to 4.3.0 and nbconvert to 7.18.0.
+  The nbconvert update removes Bleach from the locked notebook environment
+  (#242).
 
 ## [1.5.0] - 2026-11-02
 

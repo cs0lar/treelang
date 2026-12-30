@@ -17,11 +17,14 @@ from treelang.trees.execution import ExecutionContext, execute
 from treelang.trees.execution_v2 import execute_v2
 from treelang.trees.policy import ExecutionPolicy
 from treelang.trees.schemas.v1 import (
+    TreeConditional,
+    TreeFilter,
     TreeFunction,
     TreeLambda,
     TreeMap,
     TreeNode,
     TreeProgram,
+    TreeReduce,
     TreeValue,
 )
 from treelang.trees.schemas.v2 import (
@@ -37,6 +40,7 @@ from treelang.trees.schemas.v2 import (
 from treelang.trees.schemas.v2 import (
     TreeProgram as TreeProgramV2,
 )
+from treelang.trees.transforms import TreePath
 from treelang.trees.traversal import avisit
 
 CompiledTool = Callable[..., Awaitable[Any]]
@@ -90,6 +94,27 @@ async def compile_tool(
     return await _compile_v1_tool(ast, provider, limits, policy)
 
 
+def _check_v1_compilation(node: TreeNode, path: TreePath) -> None:
+    """Report the outermost unsupported operation before looking up any tools."""
+    if isinstance(node, (TreeMap, TreeFilter, TreeReduce, TreeLambda)):
+        raise ASTCompilationError(
+            f"Cannot compile v1 node '{node.type}' at {path}. "
+            "Supported nodes: program, function, conditional, value. "
+            "See docs/index.md#v1-tool-compilation."
+        )
+    if isinstance(node, TreeProgram):
+        for index, statement in enumerate(node.body):
+            _check_v1_compilation(statement, path.child("body").child(index))
+    elif isinstance(node, TreeFunction):
+        for index, param in enumerate(node.params):
+            _check_v1_compilation(param, path.child("params").child(index))
+    elif isinstance(node, TreeConditional):
+        _check_v1_compilation(node.condition, path.child("condition"))
+        _check_v1_compilation(node.true_branch, path.child("true_branch"))
+        if node.false_branch is not None:
+            _check_v1_compilation(node.false_branch, path.child("false_branch"))
+
+
 async def _compile_v1_tool(
     ast: TreeNode,
     provider: ToolProvider,
@@ -104,6 +129,7 @@ async def _compile_v1_tool(
     if not ast.description:
         raise ValueError("AST program must have a description")
 
+    _check_v1_compilation(ast, TreePath())
     program_name = ast.name
     program_description = ast.description
     parameters: list[Parameter] = []
@@ -114,12 +140,6 @@ async def _compile_v1_tool(
     parameter_sources: dict[str, CompiledParameterSource] = {}
 
     async def collect_parameter(node: TreeNode) -> None:
-        if isinstance(node, (TreeLambda, TreeMap)):
-            raise ValueError(
-                "Higher order functions (lambdas, maps) are not yet supported "
-                "in tool creation"
-            )
-
         if isinstance(node, TreeFunction):
             definition = normalize_tool_definition(
                 await provider.get_tool_definition(node.name), expected_name=node.name
