@@ -136,7 +136,7 @@ async def _compile_v1_tool(
     bindings: list[tuple[str, TreeValue]] = []
     default_templates: dict[str, Any] = {}
     tool_stack: list[tuple[str, dict[str, Any]]] = []
-    argument_names: list[str] = []
+    next_suffix: dict[str, int] = {}
     parameter_sources: dict[str, CompiledParameterSource] = {}
 
     async def collect_parameter(node: TreeNode) -> None:
@@ -158,9 +158,8 @@ async def _compile_v1_tool(
             )
 
         tool_name, properties = tool_stack[-1]
-        parameter_name = _unique_name(node.name, argument_names)
+        parameter_name = _unique_name(node.name, next_suffix)
         property_type = properties[node.name].get("type")
-        argument_names.append(parameter_name)
         bindings.append((parameter_name, node))
         parameter_sources[parameter_name] = {
             "argument_name": node.name,
@@ -249,7 +248,7 @@ async def _compile_v2_tool(
     parameters: list[Parameter] = []
     bindings: list[tuple[str, TreeLiteral]] = []
     default_templates: dict[str, Any] = {}
-    argument_names: list[str] = []
+    next_suffix: dict[str, int] = {}
     collected_literals: set[int] = set()
     definitions = {definition.name: definition for definition in ast.definitions}
     tool_properties: dict[str, dict[str, Any]] = {}
@@ -277,7 +276,7 @@ async def _compile_v2_tool(
         if id(literal) in collected_literals:
             return
         collected_literals.add(id(literal))
-        parameter_name = _unique_name(name, argument_names)
+        parameter_name = _unique_name(name, next_suffix)
         property_type = (
             property_metadata.get("type") if property_metadata is not None else None
         )
@@ -298,7 +297,6 @@ async def _compile_v2_tool(
             raise ASTCompilationError(
                 f"Invalid function signature for {program_name}"
             ) from error
-        argument_names.append(parameter_name)
         parameters.append(parameter)
         bindings.append((parameter_name, literal))
         default_templates[parameter_name] = snapshot
@@ -408,12 +406,18 @@ async def _compile_v2_tool(
     return wrapper
 
 
-def _unique_name(name: str, existing_names: list[str]) -> str:
-    candidate = name
-    suffix = 2
-    while candidate in existing_names:
-        candidate = f"{name}_{suffix}"
+def _unique_name(name: str, next_suffix: dict[str, int]) -> str:
+    """Reserve a name and remember where to resume its suffix search."""
+    suffix = next_suffix.get(name)
+    if suffix is None:
+        next_suffix[name] = 2
+        return name
+
+    while (candidate := f"{name}_{suffix}") in next_suffix:
         suffix += 1
+    next_suffix[name] = suffix + 1
+    # A generated name like "value_2" can itself be a later argument name.
+    next_suffix[candidate] = 2
     return candidate
 
 
