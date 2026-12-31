@@ -65,6 +65,9 @@ def test_documentation_urls_match_project_metadata():
     metadata = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
     urls = metadata["project"]["urls"]
     documentation = urls["Documentation"]
+    assert urls["Homepage"] == "https://github.com/cs0lar/treelang", (
+        "pyproject.toml Homepage"
+    )
     owner, repository = urlsplit(urls["Homepage"]).path.strip("/").split("/")
     assert documentation == f"https://{owner}.github.io/{repository}/", (
         "pyproject.toml Documentation must match the GitHub repository"
