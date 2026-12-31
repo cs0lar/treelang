@@ -33,6 +33,7 @@ def test_committed_notebooks_are_clean_and_compile():
         "gamestats.ipynb",
         "memory.ipynb",
         "quickstart.ipynb",
+        "tree-transformations.ipynb",
     }
     for notebook in notebooks:
         validate_notebook(notebook)
@@ -44,6 +45,7 @@ def test_credential_free_tutorials_execute_end_to_end():
     assert {path.name for path in notebooks} == {
         "custom-provider.ipynb",
         "quickstart.ipynb",
+        "tree-transformations.ipynb",
     }
     for notebook in notebooks:
         execute_notebook(notebook)

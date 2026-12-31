@@ -103,6 +103,7 @@ def test_cookbook_and_extension_guides_cover_contribution_contracts():
 
     assert "quickstart.ipynb" in cookbooks
     assert "custom-provider.ipynb" in cookbooks
+    assert "tree-transformations.ipynb" in cookbooks
     assert "ci_execute" in cookbooks
     assert "ToolProviderContract" in extensions
     assert "ModelTransportContract" in extensions
