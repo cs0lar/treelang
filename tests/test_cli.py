@@ -230,8 +230,11 @@ def test_invalid_input_has_stable_status_and_machine_readable_error(
 
 
 class GeneratedProgramTransport:
+    def __init__(self, program):
+        self.program = program
+
     async def complete(self, request):
-        return json.dumps(v1_value_program(7))
+        return json.dumps(self.program)
 
     def stream(self, request):
         async def empty():
@@ -239,6 +242,51 @@ class GeneratedProgramTransport:
                 yield ""
 
         return empty()
+
+
+@pytest.mark.parametrize("command", ["validate", "inspect", "prune", "generate"])
+@pytest.mark.parametrize("to_file", [False, True], ids=["stdout", "file"])
+@pytest.mark.parametrize("version", ["1.0", "2.0"])
+def test_program_json_round_trips_null_literals(
+    tmp_path, monkeypatch, capsys, command, to_file, version
+):
+    if version == "1.0":
+        program = v1_value_program(None)
+    else:
+        program = v2_literal_program(None)
+        program["body"] = [
+            {"type": "memo", "key": "answer", "expression": program["body"][0]}
+        ]
+
+    if command == "generate":
+        # The selected schema still applies when the model omits the version.
+        response = program.copy()
+        del response["schema_version"]
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.setattr(
+            "treelang.cli.OpenAITransport",
+            lambda **kwargs: GeneratedProgramTransport(response),
+        )
+        args = ["generate", "Return null", "--schema-version", version]
+    else:
+        source = write_json(tmp_path / "program.json", program)
+        args = [command, str(source)]
+        if command == "inspect":
+            args.extend(["--format", "json"])
+
+    output = tmp_path / "output.json"
+    if to_file:
+        args.extend(["--output", str(output)])
+    assert main(args) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    if to_file:
+        assert captured.out == ""
+    else:
+        output.write_text(captured.out, encoding="utf-8")
+    assert json.loads(output.read_text(encoding="utf-8")) == program
+    assert main(["validate", str(output)]) == 0
+    assert json.loads(capsys.readouterr().out) == program
 
 
 @pytest.mark.parametrize(
@@ -253,7 +301,8 @@ def test_generate_returns_a_validated_program(
 ):
     monkeypatch.setenv(credential, "test-key")
     monkeypatch.setattr(
-        f"treelang.cli.{transport}", lambda **kwargs: GeneratedProgramTransport()
+        f"treelang.cli.{transport}",
+        lambda **kwargs: GeneratedProgramTransport(v1_value_program(7)),
     )
 
     assert (
