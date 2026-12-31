@@ -1,8 +1,8 @@
 # Command-line interface
 
-Treelang installs a `treelang` command for validating, inspecting, executing,
-replaying, and generating AST programs. Commands read program JSON from a file
-or from standard input when the input is `-`.
+Treelang installs a `treelang` command for validating, inspecting, pruning,
+executing, replaying, and generating AST programs. Commands read program JSON
+from a file or from standard input when the input is `-`.
 
 ## Export JSON Schema
 
@@ -25,6 +25,26 @@ treelang inspect program.json --format json
 
 Validation automatically selects schema version 1 or 2 from `schema_version`.
 The default inspection format displays node relationships and important values.
+
+## Prune a program
+
+```sh
+treelang prune program.json
+treelang prune program.json --output pruned.json
+treelang prune - --changes < program.json > pruned.json 2> changes.json
+```
+
+`prune` validates the input and writes the resulting program to standard output
+or `--output`. For schema version 2, it simplifies conditionals with literal
+boolean conditions and removes unreachable function definitions. Version 1
+programs pass through unchanged. [Conservative pruning](tree-transformations.md#conservative-pruning)
+runs offline without credentials and never executes tools.
+
+On success, `--changes` writes a JSON array to standard error in transformation
+order. Each entry has a `kind` (`replace` or `remove`), a `path` (a JSON Pointer
+such as `/body/0` in the input to that pass), and a `description`. The array is
+`[]` when nothing changed. On failure, standard error contains the usual JSON
+error instead.
 
 ## Execute safely
 

@@ -34,6 +34,7 @@ from treelang.exceptions import (
 from treelang.replay import ToolReplayEntry, ToolReplayProvider
 from treelang.trees.budget import ExecutionLimits
 from treelang.trees.execution_v2 import execute_v2
+from treelang.trees.pruning import prune_tree
 from treelang.trees.schemas.v1 import AST as ASTV1
 from treelang.trees.schemas.v1 import TreeProgram as TreeProgramV1
 from treelang.trees.schemas.v2 import AST as ASTV2
@@ -82,6 +83,14 @@ def build_parser() -> argparse.ArgumentParser:
     _add_io_arguments(inspect)
     inspect.add_argument(
         "--format", choices=("tree", "json"), default="tree", dest="output_format"
+    )
+
+    prune = commands.add_parser(
+        "prune", help="conservatively prune a validated program"
+    )
+    _add_io_arguments(prune)
+    prune.add_argument(
+        "--changes", action="store_true", help="write JSON change records to stderr"
     )
 
     execute = commands.add_parser("execute", help="execute a validated program")
@@ -321,7 +330,7 @@ async def _run(arguments: argparse.Namespace) -> int:
     if arguments.command == "schema":
         _write_text(json_schema_text(arguments.schema_version), arguments.output)
         return 0
-    if arguments.command in {"validate", "inspect", "execute", "replay"}:
+    if arguments.command in {"validate", "inspect", "prune", "execute", "replay"}:
         version, program = _parse_program(_read_json(arguments.input))
 
     if arguments.command == "validate":
@@ -336,6 +345,23 @@ async def _run(arguments: argparse.Namespace) -> int:
             else _render_tree(program)
         )
         _write_text(content, arguments.output)
+        return 0
+    if arguments.command == "prune":
+        pruned = prune_tree(program)
+        # Keep explicit nulls, including required literal values.
+        _write_text(
+            pruned.tree.model_dump_json(indent=2, exclude_unset=True), arguments.output
+        )
+        if arguments.changes:
+            changes = [
+                {
+                    "kind": change.kind,
+                    "path": str(change.path),
+                    "description": change.description,
+                }
+                for change in pruned.changes
+            ]
+            print(_json_text(changes), file=sys.stderr)
         return 0
     if arguments.command in {"execute", "replay"}:
         fixture = (
