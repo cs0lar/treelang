@@ -16,15 +16,18 @@ uv run jupyter notebook cookbook/
 2. [Custom provider](https://github.com/cs0lar/treelang/blob/dev/cookbook/custom-provider.ipynb)
    implements `ToolProvider`, runs the reusable provider contract, and executes
    a program through the extension.
-3. [Calculator](https://github.com/cs0lar/treelang/blob/dev/cookbook/calculator.ipynb)
+3. [Tree transformations](https://github.com/cs0lar/treelang/blob/dev/cookbook/tree-transformations.ipynb)
+   shows how to prune and wrap an expression, compose two schema v2 programs,
+   and inspect which calls Treelang can safely deduplicate.
+4. [Calculator](https://github.com/cs0lar/treelang/blob/dev/cookbook/calculator.ipynb)
    connects to a local MCP server and asks a configured OpenAI model to generate
    arithmetic, higher-order, and conditional programs.
-4. [Memory](https://github.com/cs0lar/treelang/blob/dev/cookbook/memory.ipynb)
+5. [Memory](https://github.com/cs0lar/treelang/blob/dev/cookbook/memory.ipynb)
    adds conversational memory to model-backed generation.
-5. [Game statistics](https://github.com/cs0lar/treelang/blob/dev/cookbook/gamestats.ipynb)
+6. [Game statistics](https://github.com/cs0lar/treelang/blob/dev/cookbook/gamestats.ipynb)
    composes local MCP tools into a data-processing workflow.
 
-The first two tutorials need no credentials or network access and execute fully
+The first three tutorials need no credentials or network access and execute fully
 in normal CI. The remaining notebooks require `OPENAI_API_KEY`; CI validates
 their notebook structure, cleanliness, Python syntax, server paths, and
 deterministic MCP tools without making model calls.
