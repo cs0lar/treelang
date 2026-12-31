@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-31
+
+### Added
+
+- Run `treelang prune program.json` to simplify schema v2 conditionals with
+  literal boolean conditions and remove unreachable functions offline. Use
+  `--changes` to write an ordered JSON change log to stderr while keeping the
+  program on stdout or in `--output`. Schema v1 programs pass through unchanged
+  (#150, #250).
+- Follow the [tree transformations tutorial](cookbook/tree-transformations.ipynb)
+  to prune, wrap, and compose two schema v2 programs. Fake tools show how to
+  reuse a formatted address while still printing both labels (#147, #252).
+
+### Performance
+
+- `AST.tool()` now compiles batches with repeated argument names faster by
+  resuming the suffix search where it left off. Both schema versions preserve
+  keyword names, parameter order, defaults, and source metadata (#253).
+
+### Fixed
+
+- Corrected the repository owner displayed on the documentation site and added
+  checks for URL consistency across package metadata, documentation, editor
+  settings, and distributed schemas (#146, #251).
+
 ## [1.5.1] - 2026-12-30
 
 ### Changed
