@@ -1,14 +1,19 @@
 import ast
 import json
+import re
+import tomllib
 import typing
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 import pytest
+import yaml
 
 import treelang
 from scripts.generate_api_docs import _annotation, _signature, render_api_reference
+from scripts.generate_json_schemas import SCHEMA_BASE_URL
 from scripts.generate_provider_matrix import load_manifest, render_provider_matrix
 
 
@@ -56,11 +61,36 @@ def test_documentation_index_links_required_architecture_decisions():
     assert "provider-matrix.md" in index
 
 
+def test_documentation_urls_match_project_metadata():
+    metadata = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    urls = metadata["project"]["urls"]
+    documentation = urls["Documentation"]
+    assert urls["Homepage"] == "https://github.com/cs0lar/treelang", (
+        "pyproject.toml Homepage"
+    )
+    owner, repository = urlsplit(urls["Homepage"]).path.strip("/").split("/")
+    assert documentation == f"https://{owner}.github.io/{repository}/", (
+        "pyproject.toml Documentation must match the GitHub repository"
+    )
+    assert urls["Issues"] == f"{urls['Homepage']}/issues", "pyproject.toml Issues"
+
+    readme = Path("README.md").read_text(encoding="utf-8")
+    published = re.findall(r"\[published site\]\(([^)]+)\)", readme)
+    assert published == [documentation], "README.md published site link"
+
+    config = yaml.safe_load(Path("mkdocs.yml").read_text(encoding="utf-8"))
+    assert config["site_url"] == documentation, "mkdocs.yml site_url"
+    assert config["repo_url"] == urls["Homepage"], "mkdocs.yml repo_url"
+    assert config["repo_name"] == f"{owner}/{repository}", "mkdocs.yml repo_name"
+    assert SCHEMA_BASE_URL == f"{documentation}latest/schemas", (
+        "scripts/generate_json_schemas.py SCHEMA_BASE_URL"
+    )
+
+
 def test_documentation_site_includes_generated_reference_and_guides():
     configuration = Path("mkdocs.yml").read_text(encoding="utf-8")
     landing_page = Path("docs/index.md").read_text(encoding="utf-8")
 
-    assert "site_url: https://cs0lar.github.io/treelang/" in configuration
     assert "provider: mike" in configuration
     assert "Supported API: api.md" in configuration
     assert "Command-line interface: cli.md" in configuration
@@ -103,6 +133,7 @@ def test_cookbook_and_extension_guides_cover_contribution_contracts():
 
     assert "quickstart.ipynb" in cookbooks
     assert "custom-provider.ipynb" in cookbooks
+    assert "tree-transformations.ipynb" in cookbooks
     assert "ci_execute" in cookbooks
     assert "ToolProviderContract" in extensions
     assert "ModelTransportContract" in extensions

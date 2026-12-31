@@ -7,6 +7,7 @@ from jsonschema import Draft202012Validator
 from scripts.generate_json_schemas import (
     DOCUMENTATION_DIRECTORY,
     PACKAGE_DIRECTORY,
+    SCHEMA_BASE_URL,
     generate,
     render_schema,
     schema_filename,
@@ -24,8 +25,11 @@ def test_generated_package_and_site_schemas_are_current_and_identical(version):
     filename = schema_filename(version)
     expected = render_schema(version)
 
-    assert (PACKAGE_DIRECTORY / filename).read_text(encoding="utf-8") == expected
-    assert (DOCUMENTATION_DIRECTORY / filename).read_text(encoding="utf-8") == expected
+    for directory in (PACKAGE_DIRECTORY, DOCUMENTATION_DIRECTORY):
+        path = directory / filename
+        artifact = path.read_text(encoding="utf-8")
+        assert json.loads(artifact)["$id"] == f"{SCHEMA_BASE_URL}/{filename}", path
+        assert artifact == expected, path
     assert json_schema_text(version) == expected
     assert load_json_schema(version) == json.loads(expected)
 
@@ -58,17 +62,17 @@ def test_editor_examples_validate_against_published_draft_2020_12_schema(
     assert schema["$id"].endswith(f"/schemas/treelang-{version}.schema.json")
 
 
-def test_vscode_example_maps_both_published_schema_urls():
+def test_vscode_example_maps_all_published_schema_urls():
     settings = json.loads(
         Path("docs/examples/vscode-settings.json").read_text(encoding="utf-8")
     )
 
     mappings = settings["json.schemas"]
-    assert len(mappings) == 2
+    assert len(mappings) == len(SUPPORTED_SCHEMA_VERSIONS)
     assert {mapping["url"] for mapping in mappings} == {
-        "https://cs0lar.github.io/treelang/latest/schemas/treelang-1.0.schema.json",
-        "https://cs0lar.github.io/treelang/latest/schemas/treelang-2.0.schema.json",
-    }
+        f"{SCHEMA_BASE_URL}/{schema_filename(version)}"
+        for version in SUPPORTED_SCHEMA_VERSIONS
+    }, "docs/examples/vscode-settings.json json.schemas"
 
 
 @pytest.mark.parametrize("version", SUPPORTED_SCHEMA_VERSIONS)

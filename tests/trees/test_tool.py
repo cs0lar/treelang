@@ -7,6 +7,7 @@ import mcp.types as types
 
 from treelang.ai.provider import ToolOutput, ToolProvider
 from treelang.exceptions import ASTCompilationError
+from treelang.testing import FakeToolProvider
 from treelang.trees.compilation import compiled_parameter_sources
 from treelang.trees.schemas.v1 import (
     TreeConditional,
@@ -402,6 +403,47 @@ class TestToolMethod(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(first.__signature__.parameters), ["value", "value_2"])
         self.assertEqual(list(second.__signature__.parameters), ["value", "value_2"])
         self.assertEqual([node.name for node in ast.body[0].params], ["value", "value"])
+
+    async def test_explicit_and_generated_suffixes_are_unique_per_compilation(self):
+        names = ["value", "value", "value_3", "value", "value_2", "value"]
+        expected = ["value", "value_2", "value_3", "value_4", "value_2_2", "value_5"]
+        provider = FakeToolProvider(
+            [
+                {"name": key, "properties": {key: {"type": "integer"}}}
+                for key in set(names)
+            ]
+        )
+        v1 = TreeProgram(
+            name="batch",
+            description="Collect values.",
+            mode="parallel",
+            body=[
+                TreeFunction(name=key, params=[TreeValue(name=key, value=i)])
+                for i, key in enumerate(names)
+            ],
+        )
+        v2 = TreeProgramV2(
+            name="batch",
+            description="Collect values.",
+            body=[
+                TreeToolCall(tool=key, arguments={key: TreeLiteral(value=i)})
+                for i, key in enumerate(names)
+            ],
+        )
+
+        for program in (v1, v2):
+            with self.subTest(version=program.schema_version):
+                for _ in range(2):
+                    compiled = await AST.tool(program, provider)
+                    params = signature(compiled).parameters
+                    sources = compiled_parameter_sources(compiled)
+                    self.assertEqual(list(params), expected)
+                    self.assertEqual(
+                        [p.default for p in params.values()], list(range(len(names)))
+                    )
+                    self.assertEqual(
+                        [sources[k]["argument_name"] for k in expected], names
+                    )
 
     async def test_tool_with_conditional_creation(self):
         provider = AsyncMock(spec=ToolProvider)

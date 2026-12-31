@@ -266,12 +266,12 @@ uv sync --frozen --all-groups
 uv run jupyter notebook cookbook/
 ```
 
-The calculator and game-stat notebooks call the configured OpenAI model and
-therefore require `OPENAI_API_KEY`. Normal CI does not make live model calls: it
-executes the credential-free quickstart and custom-provider tutorials, validates
-that every notebook is clean and compilable, then starts the cookbook MCP
-servers and exercises their deterministic tools. Run the same checks locally
-with `make cookbooks` and `uv run pytest tests/test_cookbooks.py`. See the
+The calculator, memory, and game-stat notebooks require `OPENAI_API_KEY`.
+Normal CI runs the credential-free quickstart, custom provider, and
+[tree transformations](cookbook/tree-transformations.ipynb) tutorials without
+live model calls. It also checks that every notebook is clean and compilable
+and tests the local MCP tools. Run the same checks locally with
+`make cookbooks` and `uv run pytest tests/test_cookbooks.py`. See the
 [extension guide](docs/extensions.md) when contributing providers or other
 integrations.
 

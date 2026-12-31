@@ -67,6 +67,73 @@ def test_inspect_renders_a_readable_tree(tmp_path, capsys):
     assert "value answer = 42" in output
 
 
+def test_prune_reports_ordered_changes_separately_from_the_program(tmp_path, capsys):
+    program = v2_literal_program()
+    program["definitions"] = [{"name": "dead", "body": {"type": "literal", "value": 0}}]
+    program["body"] = [
+        {
+            "type": "conditional",
+            "condition": {"type": "literal", "value": True},
+            "true_branch": {"type": "literal", "value": None},
+            "false_branch": {"type": "call", "function": "dead"},
+        }
+    ]
+    source = write_json(tmp_path / "program.json", program)
+
+    assert main(["prune", str(source), "--changes"]) == 0
+
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == v2_literal_program(None)
+    changes = json.loads(captured.err)
+    assert [(change["kind"], change["path"]) for change in changes] == [
+        ("replace", "/body/0"),
+        ("remove", "/definitions/0"),
+    ]
+    assert all(change["description"] for change in changes)
+
+
+def test_prune_reads_stdin_and_writes_a_file_without_executing_tools(
+    tmp_path, monkeypatch, capsys
+):
+    program = v2_literal_program()
+    program["body"] = [{"type": "tool_call", "tool": "external", "arguments": {}}]
+    monkeypatch.setattr("sys.stdin.read", lambda: json.dumps(program))
+    output = tmp_path / "nested" / "pruned.json"
+
+    assert main(["prune", "-", "--output", str(output)]) == 0
+
+    assert json.loads(output.read_text(encoding="utf-8")) == program
+    captured = capsys.readouterr()
+    assert captured.out == captured.err == ""
+
+
+def test_prune_leaves_v1_unchanged(tmp_path, capsys):
+    program = v1_value_program(None)
+    source = write_json(tmp_path / "program.json", program)
+
+    assert main(["prune", str(source), "--changes"]) == 0
+
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == program
+    assert json.loads(captured.err) == []
+
+
+def test_prune_rejects_invalid_v2_program_before_writing(tmp_path, capsys):
+    program = v2_literal_program()
+    program["body"] = [{"type": "call", "function": "missing"}]
+    source = write_json(tmp_path / "program.json", program)
+    output = tmp_path / "pruned.json"
+
+    with pytest.raises(SystemExit) as raised:
+        main(["prune", str(source), "--changes", "--output", str(output)])
+
+    assert raised.value.code == 2
+    assert not output.exists()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert json.loads(captured.err)["error"]["category"] == "input"
+
+
 @pytest.mark.parametrize("program", [v1_value_program(), v2_literal_program()])
 def test_execute_runs_tool_free_programs(tmp_path, capsys, program):
     source = write_json(tmp_path / "program.json", program)
@@ -147,12 +214,15 @@ def test_execute_reports_budget_failures_as_machine_readable_errors(tmp_path, ca
     assert "nodes limit exceeded" in error["error"]["message"]
 
 
-def test_invalid_input_has_stable_status_and_machine_readable_error(tmp_path, capsys):
+@pytest.mark.parametrize("command", ["validate", "prune"])
+def test_invalid_input_has_stable_status_and_machine_readable_error(
+    tmp_path, capsys, command
+):
     source = tmp_path / "invalid.json"
     source.write_text("{", encoding="utf-8")
 
     with pytest.raises(SystemExit) as raised:
-        main(["validate", str(source)])
+        main([command, str(source)])
 
     error = json.loads(capsys.readouterr().err)
     assert raised.value.code == 2
