@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal, NoReturn
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from treelang import __version__, json_schema_text
 from treelang.ai.anthropic import AnthropicTransport
@@ -176,6 +176,19 @@ def _json_default(value: Any) -> Any:
     raise TypeError(f"{type(value).__name__} is not JSON serializable")
 
 
+def _program_json(program: Program) -> str:
+    def fields(node: BaseModel) -> dict[str, Any]:
+        # Keep explicit nulls and normalized defaults such as schema_version.
+        # Only omit fields that defaulted to None.
+        return {
+            key: value
+            for key, value in node
+            if value is not None or key in node.model_fields_set
+        }
+
+    return json.dumps(program, default=fields, indent=2, ensure_ascii=False)
+
+
 def _render_tree(program: Program) -> str:
     value = program.model_dump(mode="json", exclude_none=True)
     lines: list[str] = []
@@ -334,13 +347,11 @@ async def _run(arguments: argparse.Namespace) -> int:
         version, program = _parse_program(_read_json(arguments.input))
 
     if arguments.command == "validate":
-        _write_text(
-            program.model_dump_json(indent=2, exclude_none=True), arguments.output
-        )
+        _write_text(_program_json(program), arguments.output)
         return 0
     if arguments.command == "inspect":
         content = (
-            program.model_dump_json(indent=2, exclude_none=True)
+            _program_json(program)
             if arguments.output_format == "json"
             else _render_tree(program)
         )
@@ -395,10 +406,7 @@ async def _run(arguments: argparse.Namespace) -> int:
             config=config,
             transport=transport,
         ).eval(prompt, EvalType.TREE)
-        _write_text(
-            response.content.model_dump_json(indent=2, exclude_none=True),
-            arguments.output,
-        )
+        _write_text(_program_json(response.content), arguments.output)
         return 0
     raise AssertionError(f"Unhandled command {arguments.command}")
 
