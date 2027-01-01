@@ -7,3 +7,17 @@ live benchmark and strengthens the required currency-tool composition.
 
 Published benchmark results must record the dataset version and must not compare
 results from different versions as if they used the same cases.
+
+## Split shipment fixtures
+
+`v1/shipping.json` is a standalone set of schema v2 examples. Run
+`uv run pytest --no-cov tests/evaluation/test_shipping.py` offline. The tests use
+the fragments and recording provider in `evaluation/shipping.py`. Each parcel
+gets one label. Destinations follow first appearance, and parcels within each
+destination keep their input order.
+
+The grouping and formatting fragments both define `prepare` with different
+bodies. The tests run each fragment against recorded inputs, check name
+collisions during composition and pass actual results from step to step.
+The `broken_print` program prints the first parcel twice. Counting jobs alone
+would miss the lost label, so compare the exact calls with the recorded labels.
