@@ -3,40 +3,9 @@ import json
 import pytest
 from pydantic import ValidationError
 
+from evaluation.shipping import shipment
 from treelang.trees.schemas.plan import MAX_PLAN_STEPS, CompositionPlan
 from treelang.trees.schemas.v2 import AST, ast_v2_examples
-
-
-def shipment():
-    return {
-        "inputs": {"order": "Parcels"},
-        "steps": [
-            {
-                "id": "group",
-                "entrypoint": "prepare",
-                "inputs": {"parcels": {"contract": "Parcels", "source": "order"}},
-                "outputs": {"groups": "Groups"},
-            },
-            {
-                "id": "label",
-                "entrypoint": "prepare",
-                "inputs": {
-                    "groups": {
-                        "contract": "Groups",
-                        "source": {"step": "group", "output": "groups"},
-                    }
-                },
-                "outputs": {"labels": "Labels"},
-                "cases": [
-                    {
-                        "inputs": {"groups": {"East": ["P1", "P2"]}},
-                        "expected": {"labels": ["P1 to East", "P2 to East"]},
-                    }
-                ],
-            },
-        ],
-        "outputs": {"result": {"step": "label", "output": "labels"}},
-    }
 
 
 def test_named_bindings_round_trip_without_requiring_declaration_order():

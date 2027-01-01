@@ -55,6 +55,39 @@ def shipping_provider() -> FakeToolProvider:
     )
 
 
+def shipment() -> dict[str, Any]:
+    """Return fresh plan data for the two steps before printing."""
+    return {
+        "inputs": {"order": "Parcels"},
+        "steps": [
+            {
+                "id": "group",
+                "entrypoint": "prepare",
+                "inputs": {"parcels": {"contract": "Parcels", "source": "order"}},
+                "outputs": {"groups": "Groups"},
+            },
+            {
+                "id": "label",
+                "entrypoint": "prepare",
+                "inputs": {
+                    "groups": {
+                        "contract": "Groups",
+                        "source": {"step": "group", "output": "groups"},
+                    }
+                },
+                "outputs": {"labels": "Labels"},
+                "cases": [
+                    {
+                        "inputs": {"groups": {"East": ["P1", "P2"]}},
+                        "expected": {"labels": ["P1 to East", "P2 to East"]},
+                    }
+                ],
+            },
+        ],
+        "outputs": {"result": {"step": "label", "output": "labels"}},
+    }
+
+
 def _stage(tool: str, parameter: str, value: JsonValue) -> TreeProgram:
     # Intentional collision. A composer must keep each call bound to its own step.
     return TreeProgram(
