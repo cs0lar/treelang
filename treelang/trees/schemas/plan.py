@@ -15,7 +15,11 @@ MAX_PLAN_STEPS = 64
 
 class _PlanModel(BaseModel):
     model_config = ConfigDict(
-        extra="forbid", frozen=True, strict=True, allow_inf_nan=False
+        extra="forbid",
+        frozen=True,
+        strict=True,
+        allow_inf_nan=False,
+        revalidate_instances="always",
     )
 
 
@@ -64,21 +68,15 @@ class PlanStep(_PlanModel):
         return self
 
 
-class CompositionPlan(_PlanModel):
-    """A bounded dataflow graph, separate from the executable AST."""
+class _PlanGraph(_PlanModel):
+    """Validate the fields and nested models before computing the schedule."""
 
     plan_version: Literal["1.0"] = "1.0"
     inputs: dict[Identifier, Identifier]
     steps: list[PlanStep] = Field(min_length=1, max_length=MAX_PLAN_STEPS)
     outputs: dict[Identifier, StepOutput] = Field(min_length=1)
 
-    @model_validator(mode="after")
-    def validate_wiring(self) -> CompositionPlan:
-        self.batches()
-        return self
-
-    def batches(self) -> tuple[tuple[str, ...], ...]:
-        """Validate all bindings and group ready step IDs in deterministic order."""
+    def _schedule(self) -> tuple[tuple[str, ...], ...]:
         steps: dict[str, PlanStep] = {}
         for index, step in enumerate(self.steps):
             if step.id in steps:
@@ -124,3 +122,18 @@ class CompositionPlan(_PlanModel):
             batches.append(ready)
             graph.done(*ready)
         return tuple(batches)
+
+
+class CompositionPlan(_PlanGraph):
+    """A bounded dataflow graph, separate from the executable AST."""
+
+    @model_validator(mode="after")
+    def validate_wiring(self) -> CompositionPlan:
+        self._schedule()
+        return self
+
+    def batches(self) -> tuple[tuple[str, ...], ...]:
+        """Revalidate the plan and group ready step IDs in deterministic order."""
+        # Frozen models can still contain mutable lists and dictionaries.
+        # Validate a fresh snapshot without running the graph traversal twice.
+        return _PlanGraph.model_validate(self)._schedule()

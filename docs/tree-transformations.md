@@ -222,7 +222,10 @@ assert parallel.batches() == (("group",), ("count", "label"))
 
 Each batch lists all ready steps in ID order, independent of declaration
 order. The caller decides whether their effects allow parallel execution.
-Use `CompositionPlan.model_validate_json()` to check a serialized plan.
+The model is frozen, but its lists and dictionaries can still change.
+Both `plan.batches()` and `CompositionPlan.model_validate(plan)` recheck the
+current steps, examples and bindings. Use `CompositionPlan.model_validate_json()`
+to check a serialized plan.
 
 ## Arborist strategies
 

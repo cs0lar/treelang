@@ -167,6 +167,38 @@ def test_recursive_function_calls_are_not_step_dependencies():
         CompositionPlan.model_validate(recursive.model_dump())
 
 
+def _rejects_edited_plan(plan: CompositionPlan, reason: str) -> None:
+    with pytest.raises(ValidationError, match=reason):
+        CompositionPlan.model_validate_json(plan.model_dump_json())
+    with pytest.raises(ValidationError, match=reason):
+        CompositionPlan.model_validate(plan)
+    with pytest.raises(ValidationError, match=reason):
+        plan.batches()
+
+
+def test_step_limit_applies_after_mutation():
+    plan = CompositionPlan.model_validate(shipment())
+    plan.steps.extend(
+        plan.steps[0].model_copy(update={"id": f"extra{i}"})
+        for i in range(MAX_PLAN_STEPS - len(plan.steps))
+    )
+    assert len(plan.batches()[0]) == MAX_PLAN_STEPS - 1
+    plan.steps.append(plan.steps[0].model_copy(update={"id": "overflow"}))
+    _rejects_edited_plan(plan, "too_long")
+
+
+def test_recheck_case_ports_after_mutation():
+    plan = CompositionPlan.model_validate(shipment())
+    plan.steps[1].cases[0].expected.clear()
+    _rejects_edited_plan(plan, r"cases\[0\].expected")
+
+
+def test_recheck_plan_outputs_after_mutation():
+    plan = CompositionPlan.model_validate(shipment())
+    plan.outputs.clear()
+    _rejects_edited_plan(plan, "too_short")
+
+
 def test_step_ceiling_is_inclusive():
     data = shipment()
     first, second = data["steps"]
