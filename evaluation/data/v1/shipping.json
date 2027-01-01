@@ -1,0 +1,42 @@
+{
+  "version": "1.0",
+  "cases": [
+    {
+      "id": "one-parcel",
+      "parcels": [{"id": "P1", "destination": "Maple"}],
+      "groups": {"Maple": ["P1"]},
+      "labels": ["P1 to Maple"]
+    },
+    {
+      "id": "shared-destination",
+      "parcels": [
+        {"id": "P1", "destination": "Maple"},
+        {"id": "P2", "destination": "Maple"}
+      ],
+      "groups": {"Maple": ["P1", "P2"]},
+      "labels": ["P1 to Maple", "P2 to Maple"]
+    },
+    {
+      "id": "split-destinations",
+      "parcels": [
+        {"id": "P1", "destination": "Maple"},
+        {"id": "P2", "destination": "Elm"},
+        {"id": "P3", "destination": "Maple"}
+      ],
+      "groups": {"Maple": ["P1", "P3"], "Elm": ["P2"]},
+      "labels": ["P1 to Maple", "P3 to Maple", "P2 to Elm"]
+    }
+  ],
+  "broken_print": {
+    "case": "shared-destination",
+    "program": {
+      "schema_version": "2.0",
+      "type": "program",
+      "mode": "single",
+      "body": [
+        {"type": "tool_call", "tool": "print_label", "arguments": {"label": {"type": "literal", "value": "P1 to Maple"}}},
+        {"type": "tool_call", "tool": "print_label", "arguments": {"label": {"type": "literal", "value": "P1 to Maple"}}}
+      ]
+    }
+  }
+}
