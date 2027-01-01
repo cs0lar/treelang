@@ -155,6 +155,75 @@ The returned transformation record identifies inserted definitions and body
 expressions at their output paths, plus every hygienic rename. The input programs
 remain unchanged. `TransformationLimits` apply to the complete combined result.
 
+### Check the plan before generating programs
+
+Suppose one step groups parcels and another formats the labels. A mistake in
+the connection between them can be caught before either program exists.
+`CompositionPlan` describes those connections separately from the schema v2
+programs. Parsing it calls no model or tool.
+
+```python
+from treelang.trees.schemas.plan import CompositionPlan
+
+groups = {"step": "group", "output": "groups"}
+shipment = {
+    "plan_version": "1.0",
+    "inputs": {"order": "Parcels"},
+    "steps": [
+        {
+            "id": "group",
+            "entrypoint": "prepare",
+            "inputs": {"parcels": {"contract": "Parcels", "source": "order"}},
+            "outputs": {"groups": "Groups"},
+        },
+        {
+            "id": "label",
+            "entrypoint": "prepare",
+            "inputs": {"groups": {"contract": "Groups", "source": groups}},
+            "outputs": {"labels": "Labels"},
+            "cases": [{
+                "inputs": {"groups": {"East": ["P1", "P2"]}},
+                "expected": {"labels": ["P1 to East", "P2 to East"]},
+            }],
+        },
+    ],
+    "outputs": {"result": {"step": "label", "output": "labels"}},
+}
+plan = CompositionPlan.model_validate(shipment)
+assert plan.batches() == (("group",), ("label",))
+```
+
+A string source names a caller input. A step and output name select a result
+and establish a dependency. Contract names must match exactly. For example,
+`label.inputs.groups` expects `Groups`, so binding it to `order` fails.
+The names describe what the caller expects. Checking actual values
+and running the optional cases are separate steps. Each case supplies every
+input and expected output by name, including any explicit `null` values.
+
+The step ID identifies a fragment even if two fragments declare the same
+entry point. A cycle between steps is invalid. A recursive call inside a
+schema v2 function remains valid. A plan has 1 to 64 steps.
+
+A parcel count can use the same groups as the labels. Add that branch to a
+copy of the plan to expose both results.
+
+```python
+branch = plan.model_dump()
+branch["steps"].append({
+    "id": "count",
+    "entrypoint": "count_parcels",
+    "inputs": {"groups": {"contract": "Groups", "source": groups}},
+    "outputs": {"total": "Count"},
+})
+branch["outputs"]["size"] = {"step": "count", "output": "total"}
+parallel = CompositionPlan.model_validate(branch)
+assert parallel.batches() == (("group",), ("count", "label"))
+```
+
+Each batch lists all ready steps in ID order, independent of declaration
+order. The caller decides whether their effects allow parallel execution.
+Use `CompositionPlan.model_validate_json()` to check a serialized plan.
+
 ## Arborist strategies
 
 `BaseArborist` delegates transformations to injected, provider-independent
