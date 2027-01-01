@@ -46,6 +46,60 @@ provider = FakeToolProvider(
 Results may be values, exceptions, synchronous callables, or asynchronous
 callables. Every invocation is available in `provider.calls`.
 
+## Check a generated program
+
+Keep the cases in application code. Pass only the candidate program from the
+generator. The same evaluator accepts a v1 or v2 program dictionary or a
+parsed program. It revalidates the program before running the cases.
+
+```python
+import asyncio
+
+from treelang.testing import AcceptanceCase, ToolCall, evaluate_candidate
+
+candidate = {
+    "schema_version": "2.0",
+    "body": [
+        {
+            "type": "tool_call",
+            "tool": "price",
+            "arguments": {"item": {"type": "literal", "value": "pencil"}},
+        }
+    ],
+}
+tools = [{"name": "price", "properties": {"item": {"type": "string"}}}]
+cases = [
+    AcceptanceCase(
+        expected_output=amount,
+        results={"price": amount},
+        expected_calls=(ToolCall("price", {"item": "pencil"}),),
+    )
+    for amount in (12, 15)
+]
+results = asyncio.run(evaluate_candidate(candidate, cases, tools=tools))
+assert all(result.passed for result in results)
+```
+
+Changing the price between cases rules out a program that always returns 12.
+Each case gets a new fake provider and execution budget. Supply fixed JSON
+replies or an exception to simulate a failed call. The evaluator accepts no
+live provider or callbacks. An empty suite raises `ValueError`.
+
+Outputs and arguments compare JSON types recursively, so `true`, `1` and
+`1.0` differ. Omit `expected_calls` to check only the output. Use `()` to
+require zero calls. Calls match in order by default. Set
+`call_order="unordered"` to ignore order while still checking duplicates.
+
+The result at each position carries the local output and observed calls.
+Its status is `passed`, `assertion_failed`, `invalid_candidate` (including
+invalid arguments), `tool_failure` (including unknown tools or missing
+replies), `limit_exceeded` or `harness_error` (such as bad case data).
+Keep outputs and calls local. They can contain private data.
+
+Pass `limits=ExecutionLimits(...)` to override per-case defaults. Unset
+fields allow 10,000 nodes, depth 100, call depth 100, 100 tool calls, one
+concurrent operation and five seconds of execution. Cancellation propagates.
+
 ## Model transport contract
 
 Contract objects are asynchronous and test-framework neutral:

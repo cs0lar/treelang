@@ -53,6 +53,8 @@ IDENTITY_TOOL = {
 
 def test_testing_package_declares_every_supported_fixture_and_contract():
     assert set(testing_exports) == {
+        "AcceptanceCase",
+        "AcceptanceResult",
         "CompletionContract",
         "FakeCompletion",
         "FakeModelTransport",
@@ -64,6 +66,7 @@ def test_testing_package_declares_every_supported_fixture_and_contract():
         "ToolCall",
         "ToolCallContract",
         "ToolProviderContract",
+        "evaluate_candidate",
     }
 
 
