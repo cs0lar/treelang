@@ -139,6 +139,19 @@ async def test_cancellation_interrupts_retry_backoff():
 
 
 @pytest.mark.asyncio
+async def test_v1_single_failure_skips_later_roots():
+    provider = ResilienceProvider()
+    program = TreeProgram(
+        body=[function("flaky", 1), function("flaky", 2)], mode="single"
+    )
+
+    with pytest.raises(ToolExecutionError, match="temporary"):
+        await AST.eval(program, provider)
+
+    assert provider.calls == {"flaky": 1}
+
+
+@pytest.mark.asyncio
 async def test_parallel_fail_fast_cancels_unfinished_siblings():
     provider = ResilienceProvider()
     program = TreeProgram(

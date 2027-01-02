@@ -227,6 +227,54 @@ Both `plan.batches()` and `CompositionPlan.model_validate(plan)` recheck the
 current steps, examples and bindings. Use `CompositionPlan.model_validate_json()`
 to check a serialized plan.
 
+## Assemble the fragments
+
+Use the plan above with independently executable schema v2 programs. Each
+body expression calls the step's entry point, either a user function or a
+tool. The function parameters or tool argument names identify the input
+slots. Supply literals as examples in those slots. Assembly replaces them
+by name and refuses to discard a nested call. Other arguments stay intact.
+
+The offline shipping fixtures both define a function named `prepare`.
+Here the example values are empty, so the labels must come from the order.
+
+```python
+import asyncio
+
+from evaluation.shipping import format_labels, group_parcels, shipping_provider
+from treelang.trees.assembly import compose_plan
+from treelang.trees.execution_v2 import execute_v2
+from treelang.trees.transforms import TreePath
+
+assembled = compose_plan(
+    plan,
+    {"group": group_parcels([]), "label": format_labels({})},
+    {"order": [{"id": "P1", "destination": "East"}]},
+)
+values = asyncio.run(execute_v2(assembled.tree, shipping_provider()))
+assert assembled.select_outputs(values) == {"result": ["P1 to East"]}
+
+# The second definition was renamed. The tool call still belongs to label.
+source = assembled.sources[TreePath(("definitions", 1, "body"))]
+assert source.step_id == "label"
+assert source.path == TreePath(("definitions", 0, "body"))
+```
+
+For several outputs, pass a `StepFragment(program, ("left", "right"))`
+to name each root in body order. Each root is a separate computation.
+The assembled tree runs all roots serially in dependency order, including
+steps with no consumers. A producer's result is shared by all its consumers
+within that execution. Two separately declared steps still run separately,
+even with identical inputs or matching memo keys. Use `select_outputs` with
+the default execution policy to select the named plan results.
+
+Assembly calls no tools. Pass `limits=TransformationLimits(...)` to
+`compose_plan` for structural bounds, including generated definitions. Pass
+`limits=ExecutionLimits(...)` to `execute_v2` for a shared execution budget.
+Source paths refer to this assembly. A wired argument points to the
+consumer's input slot. A generated memo and its definition body point
+to the producer's original root. Reassemble after editing a fragment.
+
 ## Arborist strategies
 
 `BaseArborist` delegates transformations to injected, provider-independent

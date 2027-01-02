@@ -7,11 +7,14 @@ from evaluation.shipping import (
     format_labels,
     group_parcels,
     print_labels,
+    shipment,
     shipping_provider,
 )
 from treelang.testing import ToolCall
+from treelang.trees.assembly import compose_plan
 from treelang.trees.composition import compose_programs
 from treelang.trees.execution_v2 import execute_v2
+from treelang.trees.schemas.plan import CompositionPlan
 from treelang.trees.schemas.v2 import AST
 
 DATA = Path(__file__).parents[2] / "evaluation" / "data" / "v1" / "shipping.json"
@@ -54,6 +57,28 @@ async def test_one_print_per_parcel(case):
     jobs = [call for call in provider.calls if call.name == "print_label"]
     assert len(jobs) == len(case["parcels"])
     assert jobs == print_jobs(case["labels"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", FIXTURES["cases"], ids=lambda case: case["id"])
+async def test_shipment_from_assembled_fragments(case):
+    plan = CompositionPlan.model_validate(shipment())
+    fragments = {"group": group_parcels([]), "label": format_labels({})}
+    before = {step: part.model_dump_json() for step, part in fragments.items()}
+    provider = shipping_provider()
+    assembled = compose_plan(plan, fragments, {"order": case["parcels"]})
+    assert provider.calls == []
+
+    results = await execute_v2(assembled.tree, provider)
+    labels = assembled.select_outputs(results)["result"]
+    assert labels == case["labels"]
+    await execute_v2(print_labels(labels), provider)
+    assert provider.calls == [
+        ToolCall("group_parcels", {"parcels": case["parcels"]}),
+        ToolCall("format_labels", {"groups": case["groups"]}),
+        *print_jobs(case["labels"]),
+    ]
+    assert {step: part.model_dump_json() for step, part in fragments.items()} == before
 
 
 @pytest.mark.asyncio
