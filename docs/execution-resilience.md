@@ -5,6 +5,11 @@ the first failure is raised, cancellation propagates, and successful programs
 return their values directly. `ExecutionPolicy` enables retry and partial-result
 behavior explicitly without changing serialized ASTs.
 
+In `single` mode the executor waits for each body expression to finish before
+starting the next, including its arguments. If a root fails, later roots never
+start. Use `parallel` for independent roots that may run concurrently. This
+applies to both schema versions.
+
 ## Safe retries
 
 Retries are disabled unless both conditions are met:

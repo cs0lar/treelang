@@ -1,5 +1,6 @@
 """Executable composition of independently validated v2 fragments."""
 
+import asyncio
 from copy import deepcopy
 
 import pytest
@@ -138,6 +139,67 @@ async def test_nested_calls_keep_scope_and_source_paths():
     with pytest.raises(ValueError, match="one result"):
         assembly.select_outputs([results[0]])
     assert fragments == original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("concurrency", [None, 1])
+async def test_failed_producer_is_not_retried_by_its_consumer(concurrency):
+    first = step("print", {"x": "value"}, "result")
+    second = step("deliver", {"x": ref("print")}, "result")
+    built = compose_plan(
+        plan(second, first, output=ref("deliver")),
+        {"print": fragment("one"), "deliver": fragment("two")},
+        {"value": "label"},
+    )
+    fake = provider()
+    timeout = TimeoutError("printer did not acknowledge the job")
+    fake.results["one"] = timeout
+
+    with pytest.raises(TimeoutError) as exc:
+        await execute_v2(
+            built.tree, fake, limits=ExecutionLimits(max_concurrency=concurrency)
+        )
+
+    assert exc.value is timeout
+    assert fake.calls == [ToolCall("one", {"x": "label"})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail", [False, True])
+async def test_producer_finishes_before_any_consumer_argument(fail):
+    first = step("first", {"x": "value"}, "result")
+    second = step("second", {"x": ref("first")}, "result", entrypoint="pair")
+    # The effect comes before the wired argument, so waiting at the memo is too late.
+    consumer = TreeToolCall(
+        tool="pair",
+        arguments={
+            "tag": TreeToolCall(tool="two", arguments={"x": TreeLiteral(value=2)}),
+            "x": TreeLiteral(value=None),
+        },
+    )
+    built = compose_plan(
+        plan(second, first, output=ref("second")),
+        {"first": fragment("one"), "second": TreeProgram(body=[consumer])},
+        {"value": 1},
+    )
+    fake = provider()
+
+    async def produce(args):
+        # Yield to any scheduled consumer and check the call log before returning.
+        await asyncio.sleep(0)
+        assert fake.calls == [ToolCall("one", {"x": 1})]
+        if fail:
+            raise TimeoutError("producer failed")
+        return args["x"]
+
+    fake.results["one"] = produce
+    if fail:
+        with pytest.raises(TimeoutError, match="producer failed"):
+            await execute_v2(built.tree, fake)
+        assert fake.calls == [ToolCall("one", {"x": 1})]
+    else:
+        assert await execute_v2(built.tree, fake) == [1, {"tag": {"two": 2}, "x": 1}]
+        assert [call.name for call in fake.calls] == ["one", "two", "pair"]
 
 
 @pytest.mark.asyncio

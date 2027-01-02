@@ -110,10 +110,17 @@ async def run_program(
     policy: ExecutionPolicy,
 ) -> list[Any] | list[BranchOutcome]:
     """Run root operations with explicit partial-failure behavior."""
+    if mode == "single":
+        if policy.parallel_failures == "collect":
+            raise ValueError("Partial-failure collection requires a parallel program")
+        # Submit just one root at a time. Keeping each under the budget preserves
+        # its task boundary and the concurrency rules for nested operations.
+        results: list[Any] = []
+        for operation in operations:
+            results.extend(await budget.run_all([operation]))
+        return results
     if policy.parallel_failures == "raise":
         return await budget.run_all(operations)
-    if mode != "parallel":
-        raise ValueError("Partial-failure collection requires a parallel program")
 
     async def capture(operation: AsyncOperation) -> BranchOutcome:
         try:
