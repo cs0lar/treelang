@@ -1,5 +1,10 @@
 """Supported deterministic fixtures and integration contract suites."""
 
+from treelang.testing.acceptance import (
+    AcceptanceCase,
+    AcceptanceResult,
+    evaluate_candidate,
+)
 from treelang.testing.contracts import (
     CompletionContract,
     ModelTransportContract,
@@ -17,6 +22,8 @@ from treelang.testing.fakes import (
 )
 
 __all__ = [
+    "AcceptanceCase",
+    "AcceptanceResult",
     "CompletionContract",
     "FakeCompletion",
     "FakeModelTransport",
@@ -28,4 +35,5 @@ __all__ = [
     "ToolCall",
     "ToolCallContract",
     "ToolProviderContract",
+    "evaluate_candidate",
 ]
